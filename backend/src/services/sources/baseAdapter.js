@@ -28,7 +28,7 @@ export class BaseSourceAdapter {
       source: this.sourceName,
       sourceProductId: offerData.sourceProductId || `${this.sourceName}_${Date.now()}`,
       lastUpdated: offerData.lastUpdated || new Date(),
-      isDemoData: !this.isAuthorized(),
+      isDemoData: offerData.isDemoData !== undefined ? offerData.isDemoData : !this.isAuthorized(),
     };
   }
 
