@@ -60,6 +60,7 @@ export default function ProductPage() {
   const [showAlertForm, setShowAlertForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [aiSummary, setAiSummary] = useState(null);
 
   useEffect(() => {
     loadProduct();
@@ -72,12 +73,14 @@ export default function ProductPage() {
   async function loadProduct() {
     setLoading(true);
     try {
-      const [productRes, compareRes] = await Promise.all([
+      const [productRes, compareRes, aiRes] = await Promise.all([
         api.get(`/products/${id}`),
         api.get(`/products/${id}/compare`),
+        api.get(`/products/${id}/ai-summary`).catch(() => ({ data: { aiSummary: null } })),
       ]);
       setProduct(productRes.data.product);
       setOffers(compareRes.data.offers || []);
+      setAiSummary(aiRes.data?.aiSummary || null);
       setAlertPrice(productRes.data.product.bestPrice ? String(Math.round(productRes.data.product.bestPrice * 0.9)) : '');
       document.title = `${productRes.data.product.title} — PriceWise`;
     } catch (err) {
@@ -256,6 +259,40 @@ export default function ProductPage() {
               <p className="text-xs mt-2" style={{ color: 'var(--color-muted)' }}>
                 You'll be notified when price drops below ₹{Number(alertPrice).toLocaleString('en-IN') || '—'}
               </p>
+            </div>
+          )}
+
+          {/* AI Deal Intelligence */}
+          {aiSummary && (
+            <div className="card p-4 rounded-xl border"
+                 style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.06), rgba(168,85,247,0.06))', borderColor: 'rgba(99,102,241,0.2)' }}>
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                  <Zap size={16} className="text-indigo-400" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">AI Deal Verdict</span>
+                </div>
+                <span className="badge badge-best-overall text-xs px-2 py-0.5">
+                  {aiSummary.buyRecommendation}
+                </span>
+              </div>
+              <p className="text-sm font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
+                {aiSummary.verdict}
+              </p>
+              <p className="text-xs leading-relaxed mb-3" style={{ color: 'var(--color-muted)' }}>
+                {aiSummary.summary}
+              </p>
+              <div className="space-y-1">
+                {aiSummary.pros?.map((pro, i) => (
+                  <div key={i} className="text-xs flex items-center gap-1.5" style={{ color: '#10b981' }}>
+                    <span>✓</span> {pro}
+                  </div>
+                ))}
+                {aiSummary.cons?.map((con, i) => (
+                  <div key={i} className="text-xs flex items-center gap-1.5" style={{ color: '#f59e0b' }}>
+                    <span>•</span> {con}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
