@@ -176,15 +176,46 @@ export default function SearchPage() {
       {loading ? (
         <SkeletonGrid count={12} />
       ) : results.length === 0 ? (
-        <div className="text-center py-20">
+        <div className="card p-10 text-center max-w-2xl mx-auto my-8">
           <div className="text-5xl mb-4">🔍</div>
-          <h3 className="text-lg font-semibold mb-2" style={{ color: 'var(--color-text)' }}>No results found</h3>
-          <p className="text-sm" style={{ color: 'var(--color-muted)' }}>
-            Try a different search or clear filters
+          <h3 className="text-xl font-bold mb-2" style={{ color: 'var(--color-text)' }}>
+            No products match "{q}"
+          </h3>
+          <p className="text-sm mb-6 leading-relaxed" style={{ color: 'var(--color-muted)' }}>
+            We couldn't find items in this category or price range in our sample catalog.
+            Try adjusting your filters or browsing our available categories below.
           </p>
-          {hasFilters && (
-            <button onClick={clearFilters} className="btn-primary mt-4">Clear Filters</button>
-          )}
+
+          <div className="flex flex-wrap justify-center gap-2 mb-6">
+            {[
+              { name: 'Shoes', query: 'shoes', emoji: '👟' },
+              { name: 'Laptops', query: 'laptop', emoji: '💻' },
+              { name: 'Phones', query: 'phone', emoji: '📱' },
+              { name: 'Headphones', query: 'headphones', emoji: '🎧' },
+            ].map(cat => (
+              <button key={cat.name}
+                      onClick={() => navigate(`/search?q=${encodeURIComponent(cat.query)}`)}
+                      className="btn-secondary text-xs py-2 px-3">
+                {cat.emoji} {cat.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex justify-center gap-3">
+            {hasFilters && (
+              <button onClick={clearFilters} className="btn-secondary text-sm py-2 px-4">
+                Clear Filters
+              </button>
+            )}
+            <button onClick={() => navigate('/search?q=')} className="btn-primary text-sm py-2 px-4">
+              Browse All Products
+            </button>
+          </div>
+
+          <p className="text-xs mt-6 p-3 rounded-lg text-amber-400/90"
+             style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)' }}>
+            💡 <strong>Demo Catalog Note:</strong> Showing sample products. Live store PA-API connectors query live marketplaces automatically when credentials are added.
+          </p>
         </div>
       ) : (
         <>

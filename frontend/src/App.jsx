@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -12,6 +12,19 @@ import AdminPage from './pages/AdminPage';
 import NotFoundPage from './pages/NotFoundPage';
 import { useAuthStore } from './store/authStore';
 import { useEffect } from 'react';
+
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, initialized } = useAuthStore();
+  if (!initialized) return <div className="text-center py-20" style={{ color: 'var(--color-muted)' }}>Loading session...</div>;
+  return isAuthenticated ? children : <Navigate to="/login" replace />;
+}
+
+function AdminRoute({ children }) {
+  const { user, isAuthenticated, initialized } = useAuthStore();
+  if (!initialized) return <div className="text-center py-20" style={{ color: 'var(--color-muted)' }}>Loading session...</div>;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  return user?.role === 'admin' ? children : <Navigate to="/dashboard" replace />;
+}
 
 export default function App() {
   const { checkAuth } = useAuthStore();
@@ -36,8 +49,8 @@ export default function App() {
             <Route path="/product/:id" element={<ProductPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+            <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </main>

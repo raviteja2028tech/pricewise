@@ -173,7 +173,11 @@ export default function ProductPage() {
                style={{ background: 'var(--color-surface-2)', aspectRatio: '1' }}>
             {product?.images?.[activeImage] ? (
               <img src={product.images[activeImage]} alt={product.title}
-                   className="w-full h-full object-cover" />
+                   className="w-full h-full object-cover"
+                   onError={(e) => {
+                     e.target.onerror = null;
+                     e.target.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&h=500&fit=crop';
+                   }} />
             ) : (
               <div className="w-full h-full flex items-center justify-center"
                    style={{ color: 'var(--color-muted)' }}>No Image</div>
@@ -185,7 +189,11 @@ export default function ProductPage() {
                 <button key={i} onClick={() => setActiveImage(i)}
                         className="w-16 h-16 rounded-lg overflow-hidden"
                         style={{ border: `2px solid ${i === activeImage ? '#6366f1' : 'var(--color-border)'}` }}>
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={img} alt="" className="w-full h-full object-cover"
+                       onError={(e) => {
+                         e.target.onerror = null;
+                         e.target.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&h=500&fit=crop';
+                       }} />
                 </button>
               ))}
             </div>

@@ -5,18 +5,22 @@ export const useAuthStore = create((set, get) => ({
   user: null,
   isAuthenticated: false,
   loading: false,
+  initialized: false,
 
   checkAuth: async () => {
     try {
       const token = localStorage.getItem('token');
-      if (!token) return;
+      if (!token) {
+        set({ initialized: true });
+        return;
+      }
       api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
       const { data } = await api.get('/auth/me');
-      set({ user: data.user, isAuthenticated: true });
+      set({ user: data.user, isAuthenticated: true, initialized: true });
     } catch {
       localStorage.removeItem('token');
       delete api.defaults.headers.common['Authorization'];
-      set({ user: null, isAuthenticated: false });
+      set({ user: null, isAuthenticated: false, initialized: true });
     }
   },
 

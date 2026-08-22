@@ -78,7 +78,11 @@ export default function ProductCard({ product, compact = false }) {
         {product.images?.[0] ? (
           <img src={product.images[0]} alt={product.title}
                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-               loading="lazy" />
+               loading="lazy"
+               onError={(e) => {
+                 e.target.onerror = null;
+                 e.target.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&h=500&fit=crop';
+               }} />
         ) : (
           <div className="w-full h-full flex items-center justify-center"
                style={{ color: 'var(--color-muted)' }}>

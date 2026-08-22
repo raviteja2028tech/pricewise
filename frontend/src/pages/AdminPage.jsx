@@ -64,6 +64,30 @@ export default function AdminPage() {
         ))}
       </div>
 
+      {/* Source Connectors Health Status */}
+      <div className="card p-5 mb-8">
+        <h2 className="font-semibold mb-4 flex items-center gap-2">
+          <Activity size={16} style={{ color: '#6366f1' }} /> Source Connector Health Status
+        </h2>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          {[
+            { name: 'Amazon India', status: 'DEMO', detail: 'PA-API credentials pending' },
+            { name: 'Flipkart', status: 'DEMO', detail: 'Affiliate token pending' },
+            { name: 'Myntra', status: 'DEMO', detail: 'Catalog seed data active' },
+            { name: 'AJIO', status: 'DEMO', detail: 'Catalog seed data active' },
+            { name: 'Puma', status: 'DEMO', detail: 'Direct feed data active' },
+          ].map(s => (
+            <div key={s.name} className="p-3 rounded-lg border" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-semibold">{s.name}</span>
+                <span className="badge badge-demo text-[10px] py-0 px-1.5">{s.status}</span>
+              </div>
+              <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>{s.detail}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="grid md:grid-cols-2 gap-6">
         {/* Recent Searches */}
         <div className="card p-5">
