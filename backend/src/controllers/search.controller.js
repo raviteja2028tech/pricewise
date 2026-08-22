@@ -6,6 +6,7 @@ import { cacheGet, cacheSet } from '../config/redis.js';
 import { parseNaturalLanguageQuery } from '../services/queryParser.js';
 import { rankProducts, getBadges } from '../services/ranker.js';
 import { searchAllSources, getAuthorizedSources } from '../services/sources/index.js';
+import { validateProductRelevance } from '../services/relevanceValidator.js';
 
 export const searchProducts = asyncHandler(async (req, res) => {
   const {
@@ -23,7 +24,7 @@ export const searchProducts = asyncHandler(async (req, res) => {
     minDiscount,
   } = req.query;
 
-  // Parse natural language query
+  // Parse natural language query into intent object
   const parsed = parseNaturalLanguageQuery(q);
 
   // Allow explicit query params to override NL-parsed values
@@ -32,6 +33,13 @@ export const searchProducts = asyncHandler(async (req, res) => {
   const effectiveMaxPrice = maxPrice ? Number(maxPrice) : parsed.maxPrice;
   const effectiveMinPrice = minPrice ? Number(minPrice) : parsed.minPrice;
   const effectiveMinRating = minRating ? Number(minRating) : parsed.minRating;
+
+  // Update parsed intent with explicit overrides
+  parsed.brand = effectiveBrand;
+  parsed.category = effectiveCategory;
+  parsed.maxPrice = effectiveMaxPrice;
+  parsed.minPrice = effectiveMinPrice;
+  parsed.minRating = effectiveMinRating;
 
   // Build cache key
   const cacheKey = `search:${JSON.stringify({ q, page, limit, brand, category, minPrice, maxPrice, minRating, store, availability, sort, minDiscount })}`;
@@ -42,11 +50,23 @@ export const searchProducts = asyncHandler(async (req, res) => {
 
   // STEP 1: Dynamic Discovery — Search external connected sources in parallel
   const liveOffers = await searchAllSources(q, parsed);
+  const primaryLiveOffers = [];
+  const relatedLiveOffers = [];
   const ingestedProductMap = new Map();
 
-  // STEP 2: Ingest discovered live offers into canonical MongoDB products
-  if (liveOffers.length > 0) {
-    for (const offer of liveOffers) {
+  // Validate relevance of live offers
+  for (const offer of liveOffers) {
+    const rel = validateProductRelevance(offer, parsed);
+    if (rel.isValid) {
+      primaryLiveOffers.push(offer);
+    } else if (rel.isRelated) {
+      relatedLiveOffers.push(offer);
+    }
+  }
+
+  // STEP 2: Ingest primary valid live offers into canonical MongoDB products
+  if (primaryLiveOffers.length > 0) {
+    for (const offer of primaryLiveOffers) {
       try {
         const slugBase = offer.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         const slug = `${slugBase}-${offer.sourceProductId}`;
@@ -78,8 +98,6 @@ export const searchProducts = asyncHandler(async (req, res) => {
 
         if (product) {
           ingestedProductMap.set(offer.title, product);
-
-          // Record price history entry
           await PriceHistory.create({
             product: product._id,
             source: offer.source,
@@ -141,18 +159,14 @@ export const searchProducts = asyncHandler(async (req, res) => {
     Product.countDocuments(dbQuery),
   ]);
 
-  let total = totalCount;
-  let results = products;
-  let relatedProducts = [];
+  // Enforce strict relevance validation on DB items
+  let validatedProducts = products.filter(p => validateProductRelevance(p, parsed).isValid);
+  let total = validatedProducts.length;
+  let results = validatedProducts;
 
-  // Fallback to newly ingested live canonical products if DB query had no matches
-  if (results.length === 0 && liveOffers.length > 0) {
-    let filteredLive = liveOffers;
-    if (effectiveMaxPrice) filteredLive = filteredLive.filter(o => o.price <= effectiveMaxPrice);
-    if (effectiveMinPrice) filteredLive = filteredLive.filter(o => o.price >= effectiveMinPrice);
-    if (effectiveMinRating) filteredLive = filteredLive.filter(o => o.rating >= effectiveMinRating);
-
-    results = filteredLive.map(offer => {
+  // Fallback to primary valid live offers if DB query yielded 0 matches
+  if (results.length === 0 && primaryLiveOffers.length > 0) {
+    results = primaryLiveOffers.map(offer => {
       const canonicalProd = ingestedProductMap.get(offer.title);
       return {
         _id: canonicalProd?._id || offer.sourceProductId,
@@ -175,11 +189,26 @@ export const searchProducts = asyncHandler(async (req, res) => {
     total = results.length;
   }
 
-  // Fetch related products (items in similar categories if results exist)
-  if (results.length > 0) {
-    const mainCategory = results[0]?.category;
+  // Fetch related products (items in relatedLiveOffers or DB items in related category)
+  let relatedProducts = [];
+  if (relatedLiveOffers.length > 0) {
+    relatedProducts = relatedLiveOffers.slice(0, 4).map(offer => ({
+      _id: offer.sourceProductId,
+      title: offer.title,
+      brand: offer.brand,
+      category: offer.category,
+      bestPrice: offer.price,
+      bestMrp: offer.mrp,
+      bestDiscount: offer.discount,
+      bestSource: offer.source,
+      highestRating: offer.rating,
+      totalReviews: offer.reviewCount,
+      images: [offer.image],
+      offers: [offer],
+      isDemoData: offer.isDemoData,
+    }));
+  } else {
     relatedProducts = await Product.find({
-      category: mainCategory,
       _id: { $nin: results.map(r => r._id) },
       isActive: true,
     }).limit(4).lean().catch(() => []);

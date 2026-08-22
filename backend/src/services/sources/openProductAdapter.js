@@ -16,28 +16,17 @@ export class OpenProductAdapter extends BaseSourceAdapter {
 
   async search(query, options = {}) {
     try {
-      let searchTerm = options.category || options.keywords || query || 'phone';
-      if (searchTerm === 'microphones') searchTerm = 'audio';
-      if (searchTerm === 'shoes') searchTerm = 'mens-shoes';
-      if (searchTerm === 'mouse') searchTerm = 'laptop';
+      let searchTerm = options.keywords || query || 'electronics';
+      if (options.category === 'shoes') searchTerm = 'shoes';
+      if (options.category === 'microphones') searchTerm = 'microphone';
 
-      let url = `https://dummyjson.com/products/search?q=${encodeURIComponent(searchTerm)}&limit=15`;
-      let response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      const url = `https://dummyjson.com/products/search?q=${encodeURIComponent(searchTerm)}&limit=15`;
+      const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
 
       if (!response.ok) return [];
 
-      let data = await response.json();
-      let items = data.products || [];
-
-      // If specific search term returned 0, fallback to general search
-      if (items.length === 0) {
-        url = `https://dummyjson.com/products?limit=15`;
-        response = await fetch(url, { headers: { 'Accept': 'application/json' } });
-        if (response.ok) {
-          data = await response.json();
-          items = data.products || [];
-        }
-      }
+      const data = await response.json();
+      const items = data.products || [];
 
       // Convert USD to INR approx (1 USD = 83 INR)
       const USD_TO_INR = 83;
