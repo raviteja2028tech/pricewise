@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Star, ExternalLink, BookmarkPlus, Bell, ShieldCheck } from 'lucide-react';
+import { Star, ExternalLink, BookmarkPlus, ShoppingBag, ShieldCheck, Zap } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import api from '../services/api';
 import toast from 'react-hot-toast';
@@ -11,6 +11,7 @@ const SOURCE_LABELS = {
   myntra: 'Myntra',
   ajio: 'AJIO',
   puma: 'Puma',
+  open_market: 'Open Market',
 };
 
 const BADGE_CONFIG = {
@@ -34,13 +35,19 @@ function Stars({ rating }) {
   );
 }
 
-export default function ProductCard({ product, compact = false }) {
+export default function ProductCard({ product }) {
   const { isAuthenticated } = useAuthStore();
   const [saving, setSaving] = useState(false);
 
+  const isMongoId = /^[0-9a-fA-F]{24}$/.test(String(product._id || ''));
+  const hasCanonicalRecord = Boolean(product.slug || isMongoId);
+  const merchantUrl = product.offers?.[0]?.url || product.url || '#';
+
   const handleSave = async (e) => {
     e.preventDefault();
+    e.stopPropagation();
     if (!isAuthenticated) { toast.error('Please login to save products'); return; }
+    if (!hasCanonicalRecord) { toast.error('Cannot save external offer'); return; }
     setSaving(true);
     try {
       await api.post(`/user/save/${product._id}`);
@@ -53,24 +60,29 @@ export default function ProductCard({ product, compact = false }) {
   const discount = product.bestDiscount || 0;
   const badges = product.badges || [];
 
-  return (
-    <Link to={`/product/${product.slug || product._id}`}
-          className="card flex flex-col group relative overflow-hidden no-underline block">
-      {/* Demo badge */}
-      {product.isDemoData && (
-        <div className="absolute top-2 left-2 z-10">
-          <span className="badge badge-demo">
+  const cardContent = (
+    <>
+      {/* Demo / Live badge */}
+      <div className="absolute top-2 left-2 z-10">
+        {product.isDemoData ? (
+          <span className="badge badge-demo text-[10px]">
             <ShieldCheck size={10} /> Demo
           </span>
-        </div>
-      )}
+        ) : (
+          <span className="badge badge-best-price text-[10px] bg-emerald-500/20 text-emerald-400 border-emerald-500/30">
+            <Zap size={10} /> LIVE
+          </span>
+        )}
+      </div>
 
       {/* Save button */}
-      <button onClick={handleSave} disabled={saving}
-              className="absolute top-2 right-2 z-10 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
-              style={{ background: 'rgba(0,0,0,0.5)' }}>
-        <BookmarkPlus size={14} className="text-white" />
-      </button>
+      {hasCanonicalRecord && (
+        <button onClick={handleSave} disabled={saving}
+                className="absolute top-2 right-2 z-10 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                style={{ background: 'rgba(0,0,0,0.6)' }}>
+          <BookmarkPlus size={14} className="text-white" />
+        </button>
+      )}
 
       {/* Image */}
       <div className="relative overflow-hidden rounded-t-xl"
@@ -128,31 +140,47 @@ export default function ProductCard({ product, compact = false }) {
         )}
 
         {/* Price */}
-        <div className="mt-auto flex items-baseline gap-2">
+        <div className="mt-auto flex items-baseline gap-2 pt-2">
           <span className="price-tag">₹{product.bestPrice?.toLocaleString('en-IN')}</span>
           {product.bestMrp && product.bestMrp > product.bestPrice && (
             <span className="price-mrp">₹{product.bestMrp?.toLocaleString('en-IN')}</span>
           )}
         </div>
 
-        {/* Source & stores */}
-        <div className="flex items-center justify-between">
-          <div className="flex gap-1 flex-wrap">
-            {product.offers?.slice(0, 3).map(o => (
-              <span key={o.source}
-                    className={`text-xs px-1.5 py-0.5 rounded border store-badge-${o.source} source-${o.source}`}>
-                {SOURCE_LABELS[o.source]}
-              </span>
-            ))}
-            {(product.offers?.length || 0) > 3 && (
-              <span className="text-xs px-1.5 py-0.5 rounded"
-                    style={{ color: 'var(--color-muted)' }}>
-                +{product.offers.length - 3}
-              </span>
-            )}
-          </div>
+        {/* Action Button */}
+        <div className="mt-2 pt-2 border-t flex items-center justify-between"
+             style={{ borderColor: 'var(--color-border)' }}>
+          <span className="text-xs font-semibold" style={{ color: 'var(--color-muted)' }}>
+            {SOURCE_LABELS[product.bestSource] || product.bestSource || 'Store'}
+          </span>
+          {hasCanonicalRecord ? (
+            <span className="text-xs font-semibold text-indigo-400 flex items-center gap-1">
+              View Details →
+            </span>
+          ) : (
+            <a href={merchantUrl} target="_blank" rel="noopener noreferrer"
+               className="text-xs font-semibold text-emerald-400 flex items-center gap-1 hover:underline"
+               onClick={e => e.stopPropagation()}>
+              View on Store <ExternalLink size={11} />
+            </a>
+          )}
         </div>
       </div>
-    </Link>
+    </>
+  );
+
+  if (hasCanonicalRecord) {
+    return (
+      <Link to={`/product/${product.slug || product._id}`}
+            className="card flex flex-col group relative overflow-hidden no-underline block">
+        {cardContent}
+      </Link>
+    );
+  }
+
+  return (
+    <div className="card flex flex-col group relative overflow-hidden">
+      {cardContent}
+    </div>
   );
 }

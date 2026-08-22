@@ -42,47 +42,52 @@ export const searchProducts = asyncHandler(async (req, res) => {
 
   // STEP 1: Dynamic Discovery — Search external connected sources in parallel
   const liveOffers = await searchAllSources(q, parsed);
+  const ingestedProductMap = new Map();
 
   // STEP 2: Ingest discovered live offers into canonical MongoDB products
   if (liveOffers.length > 0) {
     for (const offer of liveOffers) {
       try {
-        const slug = `${offer.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
-        let product = await Product.findOne({ title: offer.title });
-        if (!product) {
-          product = await Product.create({
-            title: offer.title,
-            slug,
-            brand: offer.brand || 'Generic',
-            category: effectiveCategory || offer.category || 'general',
-            description: offer.title,
-            images: [offer.image],
-            offers: [offer],
-            bestPrice: offer.price,
-            bestMrp: offer.mrp,
-            bestDiscount: offer.discount,
-            bestSource: offer.source,
-            highestRating: offer.rating,
-            totalReviews: offer.reviewCount,
-            isDemoData: offer.isDemoData,
-          });
-        } else {
-          // Update existing canonical product offer
-          const existingOfferIdx = product.offers.findIndex(o => o.source === offer.source);
-          if (existingOfferIdx >= 0) product.offers[existingOfferIdx] = offer;
-          else product.offers.push(offer);
-          product.bestPrice = Math.min(...product.offers.map(o => o.price));
-          await product.save();
-        }
+        const slugBase = offer.title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const slug = `${slugBase}-${offer.sourceProductId}`;
+        
+        const product = await Product.findOneAndUpdate(
+          { title: offer.title },
+          {
+            $setOnInsert: {
+              title: offer.title,
+              slug,
+              brand: offer.brand || 'Generic',
+              category: effectiveCategory || offer.category || 'general',
+              description: offer.title,
+              images: [offer.image],
+              isDemoData: offer.isDemoData,
+            },
+            $set: {
+              bestPrice: offer.price,
+              bestMrp: offer.mrp,
+              bestDiscount: offer.discount,
+              bestSource: offer.source,
+              highestRating: offer.rating,
+              totalReviews: offer.reviewCount,
+            },
+            $addToSet: { offers: offer }
+          },
+          { upsert: true, new: true }
+        );
 
-        // Record price history entry
-        await PriceHistory.create({
-          product: product._id,
-          source: offer.source,
-          price: offer.price,
-          mrp: offer.mrp,
-          recordedAt: new Date(),
-        });
+        if (product) {
+          ingestedProductMap.set(offer.title, product);
+
+          // Record price history entry
+          await PriceHistory.create({
+            product: product._id,
+            source: offer.source,
+            price: offer.price,
+            mrp: offer.mrp,
+            recordedAt: new Date(),
+          }).catch(() => {});
+        }
       } catch (err) {
         console.warn('Error ingesting live offer to MongoDB:', err.message);
       }
@@ -131,43 +136,58 @@ export const searchProducts = asyncHandler(async (req, res) => {
   let sortObj = sortMap[sort] || { highestRating: -1 };
   const skip = (Number(page) - 1) * Number(limit);
 
-  const [products, totalCount] = await Promise.all([
+  let [products, totalCount] = await Promise.all([
     Product.find(dbQuery).sort(sortObj).skip(skip).limit(Number(limit)).lean(),
     Product.countDocuments(dbQuery),
   ]);
 
   let total = totalCount;
   let results = products;
+  let relatedProducts = [];
 
-  // Fallback to liveOffers directly if DB returns 0 items for unstocked categories
+  // Fallback to newly ingested live canonical products if DB query had no matches
   if (results.length === 0 && liveOffers.length > 0) {
     let filteredLive = liveOffers;
     if (effectiveMaxPrice) filteredLive = filteredLive.filter(o => o.price <= effectiveMaxPrice);
     if (effectiveMinPrice) filteredLive = filteredLive.filter(o => o.price >= effectiveMinPrice);
     if (effectiveMinRating) filteredLive = filteredLive.filter(o => o.rating >= effectiveMinRating);
 
-    results = filteredLive.map(offer => ({
-      _id: offer.sourceProductId,
-      title: offer.title,
-      brand: offer.brand,
-      category: offer.category,
-      bestPrice: offer.price,
-      bestMrp: offer.mrp,
-      bestDiscount: offer.discount,
-      bestSource: offer.source,
-      highestRating: offer.rating,
-      totalReviews: offer.reviewCount,
-      images: [offer.image],
-      offers: [offer],
-      isDemoData: offer.isDemoData,
-      badges: ['best_price'],
-    }));
+    results = filteredLive.map(offer => {
+      const canonicalProd = ingestedProductMap.get(offer.title);
+      return {
+        _id: canonicalProd?._id || offer.sourceProductId,
+        slug: canonicalProd?.slug,
+        title: offer.title,
+        brand: offer.brand,
+        category: offer.category,
+        bestPrice: offer.price,
+        bestMrp: offer.mrp,
+        bestDiscount: offer.discount,
+        bestSource: offer.source,
+        highestRating: offer.rating,
+        totalReviews: offer.reviewCount,
+        images: [offer.image],
+        offers: [offer],
+        isDemoData: offer.isDemoData,
+        badges: ['best_price'],
+      };
+    });
     total = results.length;
   }
 
+  // Fetch related products (items in similar categories if results exist)
+  if (results.length > 0) {
+    const mainCategory = results[0]?.category;
+    relatedProducts = await Product.find({
+      category: mainCategory,
+      _id: { $nin: results.map(r => r._id) },
+      isActive: true,
+    }).limit(4).lean().catch(() => []);
+  }
+
   // Rank and add badges for best_match
-  if (sort === 'best_match' && products.length > 0) {
-    results = getBadges(rankProducts(products, parsed));
+  if (sort === 'best_match' && results.length > 0) {
+    results = getBadges(rankProducts(results, parsed));
   }
 
   // Log search (non-blocking)
@@ -190,6 +210,13 @@ export const searchProducts = asyncHandler(async (req, res) => {
     pages: Math.ceil(total / Number(limit)) || 0,
     parsedQuery: parsed,
     results,
+    relatedProducts,
+    meta: {
+      query: q,
+      liveSources: authorizedSources,
+      demoSources: ['amazon', 'flipkart', 'myntra', 'ajio', 'puma'].filter(s => !authorizedSources.includes(s)),
+      totalResults: total,
+    },
     authorizedSources,
     isLiveCatalog: authorizedSources.length > 0,
     isDemoCatalog: authorizedSources.length === 0,

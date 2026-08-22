@@ -23,6 +23,7 @@ export default function SearchPage() {
   const q = params.get('q') || '';
 
   const [results, setResults] = useState([]);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [total, setTotal] = useState(0);
@@ -51,6 +52,7 @@ export default function SearchPage() {
 
       const { data } = await api.get(`/search?${queryParams}`);
       setResults(data.results || []);
+      setRelatedProducts(data.relatedProducts || []);
       setTotal(data.total || 0);
       setPages(data.pages || 1);
       setParsedQuery(data.parsedQuery);
@@ -222,6 +224,18 @@ export default function SearchPage() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 animate-fade-in-up">
             {results.map(p => <ProductCard key={p._id} product={p} />)}
           </div>
+
+          {/* Related Products Section */}
+          {relatedProducts.length > 0 && (
+            <div className="mt-12 pt-8" style={{ borderTop: '1px solid var(--color-border)' }}>
+              <h2 className="text-lg font-bold mb-4" style={{ color: 'var(--color-text)' }}>
+                Related Category Recommendations
+              </h2>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 opacity-90">
+                {relatedProducts.map(p => <ProductCard key={p._id} product={p} />)}
+              </div>
+            </div>
+          )}
 
           {/* Pagination */}
           {pages > 1 && (
