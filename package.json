@@ -1,0 +1,13 @@
+{
+  "name": "client-01",
+  "version": "1.0.0",
+  "description": "AI-powered product comparison and price-intelligence platform for India.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}
