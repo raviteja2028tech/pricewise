@@ -19,7 +19,11 @@ const CATEGORIES = {
   'clothing': ['t-shirt', 'shirt', 'jeans', 'trouser', 'jacket', 'hoodie', 'kurta', 'saree', 'dress', 'shorts', 'top', 'clothing', 'clothes'],
   'laptop': ['laptop', 'notebook', 'macbook', 'chromebook'],
   'phone': ['phone', 'mobile', 'smartphone', 'iphone', 'android'],
-  'headphones': ['headphone', 'earphone', 'earbud', 'airpod', 'earbuds', 'headset', 'neckband'],
+  'headphones': ['headphone', 'headphones', 'earphone', 'earphones', 'earbud', 'earbuds', 'airpod', 'airpods', 'headset', 'headsets', 'neckband', 'neckbands'],
+  'microphones': ['mic', 'mics', 'microphone', 'microphones', 'condenser mic', 'podcasting mic', 'usb mic'],
+  'mouse': ['mouse', 'gaming mouse', 'mice', 'wireless mouse'],
+  'keyboard': ['keyboard', 'mechanical keyboard', 'gaming keyboard'],
+  'monitor': ['monitor', 'gaming monitor', 'display', 'screen'],
   'watch': ['watch', 'smartwatch', 'fitness band', 'wristwatch'],
   'tv': ['tv', 'television', 'smart tv', 'oled', 'qled'],
   'bag': ['bag', 'backpack', 'handbag', 'luggage', 'purse', 'suitcase'],
@@ -53,7 +57,7 @@ export function parseNaturalLanguageQuery(rawQuery) {
 
   // Extract category
   for (const [cat, keywords] of Object.entries(CATEGORIES)) {
-    if (keywords.some(k => q.includes(k))) {
+    if (keywords.some(k => new RegExp(`\\b${k}\\b`, 'i').test(q))) {
       result.category = cat;
       break;
     }

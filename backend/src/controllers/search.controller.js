@@ -1,9 +1,11 @@
 import Product from '../models/Product.js';
 import SearchHistory from '../models/SearchHistory.js';
+import PriceHistory from '../models/PriceHistory.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { cacheGet, cacheSet } from '../config/redis.js';
 import { parseNaturalLanguageQuery } from '../services/queryParser.js';
 import { rankProducts, getBadges } from '../services/ranker.js';
+import { searchAllSources, getAuthorizedSources } from '../services/sources/index.js';
 
 export const searchProducts = asyncHandler(async (req, res) => {
   const {
@@ -38,14 +40,59 @@ export const searchProducts = asyncHandler(async (req, res) => {
     return res.json({ ...cached, cached: true });
   }
 
-  // Build MongoDB query
-  const dbQuery = { isActive: true };
-  let useTextScore = false;
+  // STEP 1: Dynamic Discovery — Search external connected sources in parallel
+  const liveOffers = await searchAllSources(q, parsed);
 
-  // Only use keyword $or when we don't have structured brand+category from NL parsing
-  // (avoids over-filtering when "Puma shoes" → brand=Puma, category=shoes)
+  // STEP 2: Ingest discovered live offers into canonical MongoDB products
+  if (liveOffers.length > 0) {
+    for (const offer of liveOffers) {
+      try {
+        const slug = `${offer.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+        let product = await Product.findOne({ title: offer.title });
+        if (!product) {
+          product = await Product.create({
+            title: offer.title,
+            slug,
+            brand: offer.brand || 'Generic',
+            category: offer.category || effectiveCategory || 'general',
+            description: offer.title,
+            images: [offer.image],
+            offers: [offer],
+            bestPrice: offer.price,
+            bestMrp: offer.mrp,
+            bestDiscount: offer.discount,
+            bestSource: offer.source,
+            highestRating: offer.rating,
+            totalReviews: offer.reviewCount,
+            isDemoData: offer.isDemoData,
+          });
+        } else {
+          // Update existing canonical product offer
+          const existingOfferIdx = product.offers.findIndex(o => o.source === offer.source);
+          if (existingOfferIdx >= 0) product.offers[existingOfferIdx] = offer;
+          else product.offers.push(offer);
+          product.bestPrice = Math.min(...product.offers.map(o => o.price));
+          await product.save();
+        }
+
+        // Record price history entry
+        await PriceHistory.create({
+          product: product._id,
+          source: offer.source,
+          price: offer.price,
+          mrp: offer.mrp,
+          recordedAt: new Date(),
+        });
+      } catch (err) {
+        console.warn('Error ingesting live offer to MongoDB:', err.message);
+      }
+    }
+  }
+
+  // STEP 3: Query MongoDB canonical catalog
+  const dbQuery = { isActive: true };
   const hasStructuredFilters = effectiveBrand || effectiveCategory;
-  
+
   if (parsed.keywords.trim() && !hasStructuredFilters) {
     dbQuery.$or = [
       { title: { $regex: parsed.keywords, $options: 'i' } },
@@ -53,15 +100,7 @@ export const searchProducts = asyncHandler(async (req, res) => {
       { tags: { $in: [new RegExp(parsed.keywords, 'i')] } },
       { description: { $regex: parsed.keywords, $options: 'i' } },
     ];
-  } else if (parsed.keywords.trim() && hasStructuredFilters) {
-    // With structured filters present, do a broader OR across title/brand/category
-    // but don't require all terms to match — brand/category filters already narrow it
-    const titleWords = parsed.keywords.split(' ').filter(w => w.length > 2);
-    if (titleWords.length > 0) {
-      // No extra keyword filter — brand + category already handle this
-    }
   }
-
 
   if (effectiveBrand) dbQuery.brand = { $regex: effectiveBrand, $options: 'i' };
   if (effectiveCategory) dbQuery.category = { $regex: effectiveCategory, $options: 'i' };
@@ -90,7 +129,6 @@ export const searchProducts = asyncHandler(async (req, res) => {
   };
 
   let sortObj = sortMap[sort] || { highestRating: -1 };
-
   const skip = (Number(page) - 1) * Number(limit);
 
   const [products, total] = await Promise.all([
@@ -115,15 +153,21 @@ export const searchProducts = asyncHandler(async (req, res) => {
     ip: req.ip,
   }).catch(() => {});
 
+  const authorizedSources = getAuthorizedSources();
+
   const response = {
     success: true,
     total,
     page: Number(page),
-    pages: Math.ceil(total / Number(limit)),
+    pages: Math.ceil(total / Number(limit)) || 0,
     parsedQuery: parsed,
     results,
+    authorizedSources,
+    isLiveCatalog: authorizedSources.length > 0,
+    isDemoCatalog: authorizedSources.length === 0,
   };
 
   await cacheSet(cacheKey, response, 120); // 2-min cache
   res.json(response);
 });
+
