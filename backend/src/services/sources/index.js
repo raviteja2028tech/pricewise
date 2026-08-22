@@ -3,8 +3,10 @@ import flipkartAdapter from './flipkartAdapter.js';
 import myntraAdapter from './myntraAdapter.js';
 import ajioAdapter from './ajioAdapter.js';
 import pumaAdapter from './pumaAdapter.js';
+import openProductAdapter from './openProductAdapter.js';
 
 const sources = [
+  openProductAdapter,
   amazonAdapter,
   flipkartAdapter,
   myntraAdapter,

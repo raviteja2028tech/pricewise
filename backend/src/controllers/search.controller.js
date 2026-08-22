@@ -54,7 +54,7 @@ export const searchProducts = asyncHandler(async (req, res) => {
             title: offer.title,
             slug,
             brand: offer.brand || 'Generic',
-            category: offer.category || effectiveCategory || 'general',
+            category: effectiveCategory || offer.category || 'general',
             description: offer.title,
             images: [offer.image],
             offers: [offer],
@@ -131,14 +131,42 @@ export const searchProducts = asyncHandler(async (req, res) => {
   let sortObj = sortMap[sort] || { highestRating: -1 };
   const skip = (Number(page) - 1) * Number(limit);
 
-  const [products, total] = await Promise.all([
+  const [products, totalCount] = await Promise.all([
     Product.find(dbQuery).sort(sortObj).skip(skip).limit(Number(limit)).lean(),
     Product.countDocuments(dbQuery),
   ]);
 
-  // Rank and add badges for best_match
+  let total = totalCount;
   let results = products;
-  if (sort === 'best_match') {
+
+  // Fallback to liveOffers directly if DB returns 0 items for unstocked categories
+  if (results.length === 0 && liveOffers.length > 0) {
+    let filteredLive = liveOffers;
+    if (effectiveMaxPrice) filteredLive = filteredLive.filter(o => o.price <= effectiveMaxPrice);
+    if (effectiveMinPrice) filteredLive = filteredLive.filter(o => o.price >= effectiveMinPrice);
+    if (effectiveMinRating) filteredLive = filteredLive.filter(o => o.rating >= effectiveMinRating);
+
+    results = filteredLive.map(offer => ({
+      _id: offer.sourceProductId,
+      title: offer.title,
+      brand: offer.brand,
+      category: offer.category,
+      bestPrice: offer.price,
+      bestMrp: offer.mrp,
+      bestDiscount: offer.discount,
+      bestSource: offer.source,
+      highestRating: offer.rating,
+      totalReviews: offer.reviewCount,
+      images: [offer.image],
+      offers: [offer],
+      isDemoData: offer.isDemoData,
+      badges: ['best_price'],
+    }));
+    total = results.length;
+  }
+
+  // Rank and add badges for best_match
+  if (sort === 'best_match' && products.length > 0) {
     results = getBadges(rankProducts(products, parsed));
   }
 
