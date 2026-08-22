@@ -11,7 +11,7 @@ export class OpenProductAdapter extends BaseSourceAdapter {
   }
 
   isAuthorized() {
-    return true; // Public open authorized API
+    return false; // Demo test data fallback
   }
 
   async search(query, options = {}) {
@@ -46,12 +46,12 @@ export class OpenProductAdapter extends BaseSourceAdapter {
           rating: Number(item.rating) || 4.2,
           reviewCount: Math.floor(Math.random() * 500) + 50,
           image: item.thumbnail || item.images?.[0] || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500&h=500&fit=crop',
-          url: `https://dummyjson.com/products/${item.id}`,
+          url: null, // DummyJSON items are demo fallback, no merchant purchase URL
           availability: item.stock > 0 ? 'in_stock' : 'out_of_stock',
-          source: 'open_market',
-          sourceProductId: `open_${item.id}`,
+          source: 'dummyjson',
+          sourceProductId: `dummy_${item.id}`,
           lastUpdated: new Date(),
-          isDemoData: false, // Live external API response
+          isDemoData: true, // Demo test data
         };
       });
     } catch (error) {

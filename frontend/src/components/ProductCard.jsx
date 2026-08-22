@@ -11,6 +11,7 @@ const SOURCE_LABELS = {
   myntra: 'Myntra',
   ajio: 'AJIO',
   puma: 'Puma',
+  dummyjson: 'DummyJSON (Demo)',
   open_market: 'Open Market',
 };
 
@@ -41,7 +42,8 @@ export default function ProductCard({ product }) {
 
   const isMongoId = /^[0-9a-fA-F]{24}$/.test(String(product._id || ''));
   const hasCanonicalRecord = Boolean(product.slug || isMongoId);
-  const merchantUrl = product.offers?.[0]?.url || product.url || '#';
+  const rawUrl = product.offers?.[0]?.url || product.url || '';
+  const isValidMerchantUrl = Boolean(rawUrl && /^https:\/\/[^/]+/i.test(rawUrl) && !product.isDemoData);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -52,8 +54,8 @@ export default function ProductCard({ product }) {
     try {
       await api.post(`/user/save/${product._id}`);
       toast.success('Product saved!');
-    } catch {
-      toast.error('Failed to save');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to save');
     } finally { setSaving(false); }
   };
 
@@ -66,7 +68,7 @@ export default function ProductCard({ product }) {
       <div className="absolute top-2 left-2 z-10">
         {product.isDemoData ? (
           <span className="badge badge-demo text-[10px]">
-            <ShieldCheck size={10} /> Demo
+            <ShieldCheck size={10} /> DEMO
           </span>
         ) : (
           <span className="badge badge-best-price text-[10px] bg-emerald-500/20 text-emerald-400 border-emerald-500/30">
@@ -157,12 +159,14 @@ export default function ProductCard({ product }) {
             <span className="text-xs font-semibold text-indigo-400 flex items-center gap-1">
               View Details →
             </span>
-          ) : (
-            <a href={merchantUrl} target="_blank" rel="noopener noreferrer"
+          ) : isValidMerchantUrl ? (
+            <a href={rawUrl} target="_blank" rel="noopener noreferrer"
                className="text-xs font-semibold text-emerald-400 flex items-center gap-1 hover:underline"
                onClick={e => e.stopPropagation()}>
               View on Store <ExternalLink size={11} />
             </a>
+          ) : (
+            <span className="text-xs text-amber-400 font-medium">Demo Product</span>
           )}
         </div>
       </div>

@@ -3,20 +3,23 @@ import SearchHistory from '../models/SearchHistory.js';
 import { asyncHandler, AppError } from '../utils/asyncHandler.js';
 
 export const saveProduct = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.user._id);
-  const productId = req.params.productId;
-  if (!user.savedProducts.includes(productId)) {
-    user.savedProducts.push(productId);
-    await user.save({ validateBeforeSave: false });
-  }
-  res.json({ success: true, message: 'Product saved' });
+  const { productId } = req.params;
+  const product = await Product.findById(productId);
+  if (!product) throw new AppError('Product not found', 404);
+
+  await User.findByIdAndUpdate(req.user._id, {
+    $addToSet: { savedProducts: product._id }
+  });
+
+  res.json({ success: true, message: 'Product saved successfully' });
 });
 
 export const unsaveProduct = asyncHandler(async (req, res) => {
+  const { productId } = req.params;
   await User.findByIdAndUpdate(req.user._id, {
-    $pull: { savedProducts: req.params.productId },
+    $pull: { savedProducts: productId }
   });
-  res.json({ success: true, message: 'Product removed from saved' });
+  res.json({ success: true, message: 'Product removed from saved items' });
 });
 
 export const getSearchHistory = asyncHandler(async (req, res) => {

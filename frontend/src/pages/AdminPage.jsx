@@ -69,18 +69,21 @@ export default function AdminPage() {
         <h2 className="font-semibold mb-4 flex items-center gap-2">
           <Activity size={16} style={{ color: '#6366f1' }} /> Source Connector Health Status
         </h2>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
           {[
-            { name: 'Amazon India', status: 'DEMO', detail: 'PA-API credentials pending' },
-            { name: 'Flipkart', status: 'DEMO', detail: 'Affiliate token pending' },
-            { name: 'Myntra', status: 'DEMO', detail: 'Catalog seed data active' },
-            { name: 'AJIO', status: 'DEMO', detail: 'Catalog seed data active' },
-            { name: 'Puma', status: 'DEMO', detail: 'Direct feed data active' },
+            { name: 'DummyJSON', status: 'DEMO', detail: 'Test data fallback' },
+            { name: 'Flipkart', status: 'NOT CONFIGURED', detail: 'Awaits Affiliate Token' },
+            { name: 'Amazon', status: 'NOT CONFIGURED', detail: 'Awaits PA-API Keys' },
+            { name: 'Myntra', status: 'NOT CONFIGURED', detail: 'Affiliate Feed Pending' },
+            { name: 'AJIO', status: 'NOT CONFIGURED', detail: 'Affiliate Feed Pending' },
+            { name: 'Puma', status: 'NOT CONFIGURED', detail: 'Direct Feed Pending' },
           ].map(s => (
             <div key={s.name} className="p-3 rounded-lg border" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-semibold">{s.name}</span>
-                <span className="badge badge-demo text-[10px] py-0 px-1.5">{s.status}</span>
+                <span className={`badge text-[10px] py-0 px-1.5 ${s.status === 'LIVE' ? 'badge-best-price' : s.status === 'DEMO' ? 'badge-demo' : 'badge-most-reviewed'}`}>
+                  {s.status}
+                </span>
               </div>
               <p className="text-[11px]" style={{ color: 'var(--color-muted)' }}>{s.detail}</p>
             </div>
